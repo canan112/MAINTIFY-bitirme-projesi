@@ -1,14 +1,48 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.qrBakimTamamla = exports.bakimBaslat = exports.TumBakimlarToplu = exports.bakimIsleminiOnayla = exports.bakimPuaniKaydet = exports.getTeknikServisIsleri = exports.getOnayBekleyenler = exports.bakimiYokSay = exports.bakimlariOnayla = exports.makineBakimKayitlari = exports.acilBakimBildir = exports.bakimKaydiGir = void 0;
+exports.durusSuresiYenidenHesapla = exports.qrBakimTamamla = exports.bakimBaslat = exports.TumBakimlarToplu = exports.bakimIsleminiOnayla = exports.bakimPuaniKaydet = exports.getTeknikServisIsleri = exports.getOnayBekleyenler = exports.bakimiYokSay = exports.bakimlariOnayla = exports.makineBakimKayitlari = exports.acilBakimBildir = exports.bakimKaydiGir = void 0;
 exports.dusukStokUyarisi = dusukStokUyarisi;
 exports.bakimOnaylaProseduru = bakimOnaylaProseduru;
 const prisma_1 = __importDefault(require("../config/prisma"));
 const client_1 = require("@prisma/client");
 const supabase_1 = require("../config/supabase");
+const durusSuresiHesapla_1 = require("../utils/durusSuresiHesapla");
 const ACIL_BILDIRIM_ETIKETI = "[ACIL_BILDIRIM]";
 const bakimKaydiGir = async (req, res) => {
     console.log('Frontend\'den gelen bakım verisi:', req.body);
@@ -36,6 +70,14 @@ const bakimKaydiGir = async (req, res) => {
         const currentUserId = Number(req.user?.userId || teknisyen_id);
         const isServisRole = req.user?.rol === 'SERVIS';
         const sonuc = await prisma_1.default.$transaction(async (tx) => {
+            // A0. Aynı makine için bekleyen eski bakım kayıtlarını TAMAMLANDI yap
+            await tx.bakim_kaydi.updateMany({
+                where: {
+                    makine_id: Number(makine_id),
+                    durum: { in: ['BEKLEYEN', 'Onay Bekliyor', 'ONAYLANDI', 'Teknik Serviste', 'Bakımda'] }
+                },
+                data: { durum: 'TAMAMLANDI' }
+            });
             // A. Bakım Kaydını Oluştur
             const bakimKaydi = await tx.bakim_kaydi.create({
                 data: {
@@ -230,6 +272,15 @@ const makineBakimKayitlari = async (req, res) => {
                                 tahmini_omur_saati: true,
                             }
                         }
+                    }
+                },
+                // Dahili teknisyen bilgisi için kullanici tablosu
+                kullanici: {
+                    select: {
+                        kullanici_id: true,
+                        ad: true,
+                        soyad: true,
+                        telefon: true
                     }
                 },
                 // servis_puan bilgisini dahil et
@@ -469,7 +520,7 @@ const getTeknikServisIsleri = async (req, res) => {
         const isler = await prisma_1.default.bakim_kaydi.findMany({
             where: {
                 durum: {
-                    in: ['Teknik Serviste', 'TAMAMLANDI', 'Bakımda', 'ONAYLANDI']
+                    in: ['BEKLEYEN', 'Onay Bekliyor', 'Teknik Serviste', 'TAMAMLANDI', 'Bakımda', 'ONAYLANDI']
                 }
             },
             include: {
@@ -494,6 +545,15 @@ const getTeknikServisIsleri = async (req, res) => {
                         soyad: true
                     }
                 },
+                kullanici: {
+                    select: {
+                        ad: true,
+                        soyad: true,
+                        rol: {
+                            select: { rol_adi: true }
+                        }
+                    }
+                },
                 parca_degisim: {
                     include: {
                         parca: {
@@ -509,8 +569,17 @@ const getTeknikServisIsleri = async (req, res) => {
                 bakim_tarihi: 'desc'
             }
         });
+        const enGuncelIslerMap = new Map();
+        for (const is of isler) {
+            // Her makine_id için sadece ilk karşılaştığımızı (en yenisini) alıyoruz.
+            if (is.makine_id && !enGuncelIslerMap.has(is.makine_id)) {
+                enGuncelIslerMap.set(is.makine_id, is);
+            }
+        }
+        // Map'ten sadece eşsiz (en güncel) kayıtları diziye çevir
+        const filtrelenmisIsler = Array.from(enGuncelIslerMap.values());
         // 3. Görseldeki tabloya uygun formatta DTO hazırlıyoruz
-        const tabloVerisi = isler.map(is => {
+        const tabloVerisi = filtrelenmisIsler.map((is) => {
             // Durum mapping: Teknik Serviste -> ONAYLANDI (frontend mantığı)
             let frontendDurum = is.durum;
             if (is.durum === 'Teknik Serviste' || is.durum === 'Bakımda') {
@@ -532,10 +601,13 @@ const getTeknikServisIsleri = async (req, res) => {
                 durus_suresi: is.durus_suresi ? Number(is.durus_suresi) : 0,
                 aciklama: temizAciklama,
                 servis_firmasi: is.servis_firma?.firma_adi || "Belirtilmemiş",
-                teknisyen: is.servis_sorumlusu
-                    ? `${is.servis_sorumlusu.ad} ${is.servis_sorumlusu.soyad}`
-                    : "Belirtilmemiş",
-                degisen_parcalar: (is.parca_degisim || []).map(pd => ({
+                // Teknisyen adı: kullanici_id doluysa iç personel (rol bilgisiyle), sorumlu_id doluysa misafir servis
+                teknisyen: is.kullanici_id && is.kullanici
+                    ? `${is.kullanici.ad} ${is.kullanici.soyad}${is.kullanici.rol?.rol_adi ? ` (${is.kullanici.rol.rol_adi})` : ''}`
+                    : is.sorumlu_id && is.servis_sorumlusu
+                        ? `${is.servis_sorumlusu.ad} ${is.servis_sorumlusu.soyad}`
+                        : "Belirtilmemiş",
+                degisen_parcalar: (is.parca_degisim || []).map((pd) => ({
                     parca_adi: pd.parca?.parca_adi || "Bilinmeyen",
                     adet: pd.adet || 1,
                     maliyet: pd.parca?.parca_maliyeti || 0
@@ -634,7 +706,9 @@ const bakimIsleminiOnayla = async (req, res) => {
             where: { bakim_id: bakimId },
             select: {
                 bakim_id: true,
-                servis_puan_id: true
+                servis_puan_id: true,
+                makine_id: true,
+                bakim_tarihi: true
             }
         });
         if (!bakim) {
@@ -643,12 +717,24 @@ const bakimIsleminiOnayla = async (req, res) => {
         if (!bakim.servis_puan_id) {
             return res.status(400).json({ success: false, message: "İşlem onaylanmadan önce puan verilmelidir." });
         }
-        await prisma_1.default.bakim_kaydi.update({
-            where: { bakim_id: bakimId },
-            data: {
-                durum: "TAMAMLANDI"
-            }
-        });
+        // TPM: Duruş süresini otomatik hesapla (bakım oluşturulma → tamamlanma)
+        let hesaplananDurus = 0;
+        if (bakim.bakim_tarihi) {
+            hesaplananDurus = await (0, durusSuresiHesapla_1.otomatikDurusSuresiHesapla)(bakim.bakim_tarihi, new Date());
+        }
+        await prisma_1.default.$transaction([
+            prisma_1.default.bakim_kaydi.update({
+                where: { bakim_id: bakimId },
+                data: {
+                    durum: "TAMAMLANDI",
+                    durus_suresi: new client_1.Prisma.Decimal(hesaplananDurus)
+                }
+            }),
+            prisma_1.default.makine.update({
+                where: { makine_id: bakim.makine_id },
+                data: { aktiflik_durumu: true }
+            })
+        ]);
         return res.status(200).json({
             success: true,
             message: "Bakım işlemi onaylandı."
@@ -694,6 +780,12 @@ const TumBakimlarToplu = async (req, res) => {
                         puan_id: true,
                         puan: true
                     }
+                },
+                kullanici: {
+                    select: { ad: true, soyad: true, rol: { select: { rol_adi: true } } }
+                },
+                servis_sorumlusu: {
+                    select: { ad: true, soyad: true, sorumlu_adi: true }
                 }
             },
             orderBy: {
@@ -704,7 +796,8 @@ const TumBakimlarToplu = async (req, res) => {
         const formatliBakimlar = tumBakimlar.map(b => ({
             ...b,
             makine_ad: b.makine?.makine_adi || 'Bilinmeyen Makine',
-            servis_firmasi: b.servis_firma?.firma_adi || `Firma #${b.servis_firma_id}`
+            servis_firmasi: b.servis_firma?.firma_adi || `Firma #${b.servis_firma_id || 'Belirtilmemiş'}`,
+            teknisyen: b.kullanici ? `${b.kullanici.ad} ${b.kullanici.soyad}` : (b.servis_sorumlusu ? (b.servis_sorumlusu.ad ? `${b.servis_sorumlusu.ad} ${b.servis_sorumlusu.soyad}` : b.servis_sorumlusu.sorumlu_adi) : 'Belirtilmemiş')
         }));
         return res.status(200).json({ success: true, data: formatliBakimlar });
     }
@@ -763,7 +856,7 @@ const qrBakimTamamla = async (req, res) => {
         console.log('[QR-TAMAMLA] Gelen istek body:', JSON.stringify(req.body, null, 2));
         console.log('[QR-TAMAMLA] Kullanıcı:', req.user?.userId, '| Rol:', req.user?.rol);
         console.log('─────────────────────────────────────────');
-        const { bakim_id, bakim_maliyet, aciklama, degisen_parcalar, durus_suresi } = req.body;
+        const { bakim_id, bakim_maliyet, aciklama, degisen_parcalar, durus_suresi, servis_firma_id, bakim_tur_id } = req.body;
         // Tip dönüşümleri ve validasyon
         const parsedBakimId = Number(bakim_id);
         if (!parsedBakimId || isNaN(parsedBakimId)) {
@@ -779,7 +872,9 @@ const qrBakimTamamla = async (req, res) => {
             select: {
                 bakim_id: true,
                 makine_id: true,
-                durum: true
+                durum: true,
+                bakim_tarihi: true,
+                ariza_kaydi: { select: { olusturma_tarihi: true, baslangic_zamani: true } }
             }
         });
         if (!mevcutBakim) {
@@ -804,16 +899,38 @@ const qrBakimTamamla = async (req, res) => {
             // 1) Bakım kaydını güncelle — durum TAMAMLANDI, form detayları yazılır
             // Tip dönüşümleri — frontend'den gelen değerlerin güvenli parse'ı
             const parsedMaliyet = bakim_maliyet ? Number(bakim_maliyet) : 0;
-            const parsedDurus = durus_suresi ? Number(String(durus_suresi)) : null;
             const parsedAciklama = aciklama ? String(aciklama).trim() : '';
-            console.log('[QR-TAMAMLA] Parse edilen değerler → maliyet:', parsedMaliyet, '| durus:', parsedDurus, '| aciklama:', parsedAciklama.substring(0, 50));
+            const parsedBakimTurId = bakim_tur_id ? Number(bakim_tur_id) : undefined;
+            let parsedDurus = durus_suresi ? Number(String(durus_suresi)) : null;
+            // TPM: Eğer formdan duruş süresi gelmemişse OTOMATİK HESAPLA
+            if (!parsedDurus) {
+                const mevcutBakimAny = mevcutBakim;
+                const baslangicTarihi = mevcutBakimAny.ariza_kaydi?.baslangic_zamani || mevcutBakimAny.ariza_kaydi?.olusturma_tarihi || mevcutBakim.bakim_tarihi;
+                if (baslangicTarihi) {
+                    parsedDurus = await (0, durusSuresiHesapla_1.otomatikDurusSuresiHesapla)(baslangicTarihi, new Date());
+                }
+                else {
+                    parsedDurus = 0;
+                }
+            }
+            console.log('[QR-TAMAMLA] Parse edilen değerler → maliyet:', parsedMaliyet, '| otomatik durus:', parsedDurus, '| aciklama:', parsedAciklama.substring(0, 50));
+            // Kullanıcının veya formdan gelen servis firma ID'sini belirle
+            const finalServisFirmaId = req.user?.firma_id ? Number(req.user.firma_id) : (servis_firma_id ? Number(servis_firma_id) : undefined);
+            // Bakımı tamamlayan kişiyi (oturum sahibi) kaydetmek için tespit et
+            const tokenUser = req.user;
+            const currentUserId = tokenUser?.userId ? Number(tokenUser.userId) : undefined;
+            const isServisRole = tokenUser?.rol === 'SERVIS';
             const guncellenmisKayit = await tx.bakim_kaydi.update({
                 where: { bakim_id: parsedBakimId },
                 data: {
                     durum: 'TAMAMLANDI',
                     bakim_maliyet: parsedMaliyet,
                     aciklama: parsedAciklama || undefined,
-                    durus_suresi: parsedDurus ? new client_1.Prisma.Decimal(parsedDurus) : undefined,
+                    durus_suresi: parsedDurus !== null && parsedDurus !== undefined ? new client_1.Prisma.Decimal(parsedDurus) : undefined,
+                    servis_firma_id: finalServisFirmaId,
+                    bakim_tur_id: parsedBakimTurId,
+                    kullanici_id: (!isServisRole && currentUserId) ? currentUserId : undefined,
+                    sorumlu_id: (isServisRole && currentUserId) ? currentUserId : undefined,
                     bakim_tarihi: new Date() // Tamamlanma anı
                 }
             });
@@ -873,3 +990,66 @@ const qrBakimTamamla = async (req, res) => {
     }
 };
 exports.qrBakimTamamla = qrBakimTamamla;
+// ═══════════════════════════════════════════════════════════════════
+// DURUŞ SÜRESİ YENİDEN HESAPLAMA — POST /api/bakimlar/durus-yeniden-hesapla
+// Mevcut TAMAMLANDI kayıtlarının duruş sürelerini vardiya bazlı yeniden hesaplar.
+// ═══════════════════════════════════════════════════════════════════
+const durusSuresiYenidenHesapla = async (req, res) => {
+    try {
+        // Tüm TAMAMLANDI bakım kayıtlarını çek
+        const tamamlananlar = await prisma_1.default.bakim_kaydi.findMany({
+            where: { durum: 'TAMAMLANDI' },
+            select: {
+                bakim_id: true,
+                makine_id: true,
+                bakim_tarihi: true,
+                durus_suresi: true
+            }
+        });
+        // Her makine için en eski BEKLEYEN/ONAYLANDI kaydını bulmak zor olduğundan,
+        // bakim_tarihi'ni başlangıç kabul edip, mevcut zamana göre DEĞİL,
+        // tamamlanma zamanı bilinmediğinden mevcut durus_suresi > 0 olanları
+        // vardiya bazlı yeniden hesapla (bakim_tarihi + durus_suresi saat ekleyerek bitiş tahmin et)
+        const vardiyalar = await prisma_1.default.vardiya_saatleri.findMany({
+            select: { baslangic_saati: true, bitis_saati: true }
+        });
+        if (!vardiyalar.length) {
+            return res.status(400).json({
+                success: false,
+                message: 'Vardiya saatleri tanımlı değil. Önce Sistem Ayarlarından vardiyaları tanımlayınız.'
+            });
+        }
+        let guncellenenSayisi = 0;
+        const { hesaplaDurusSuresi } = await Promise.resolve().then(() => __importStar(require('../utils/durusSuresiHesapla')));
+        for (const kayit of tamamlananlar) {
+            if (!kayit.bakim_tarihi)
+                continue;
+            const mevcutDurus = Number(kayit.durus_suresi || 0);
+            if (mevcutDurus <= 0)
+                continue; // Duruş süresi 0 olanları atla
+            // Tahmini bitiş zamanı: bakim_tarihi + mevcut durus_suresi (saat)
+            const tahminiTamamlanma = new Date(kayit.bakim_tarihi.getTime() + mevcutDurus * 60 * 60 * 1000);
+            const yeniDurus = hesaplaDurusSuresi(kayit.bakim_tarihi, tahminiTamamlanma, vardiyalar);
+            if (yeniDurus !== mevcutDurus) {
+                await prisma_1.default.bakim_kaydi.update({
+                    where: { bakim_id: kayit.bakim_id },
+                    data: { durus_suresi: new client_1.Prisma.Decimal(yeniDurus) }
+                });
+                guncellenenSayisi++;
+            }
+        }
+        return res.status(200).json({
+            success: true,
+            message: `${guncellenenSayisi} adet bakım kaydının duruş süresi vardiya bazlı yeniden hesaplandı.`,
+            data: { toplam_kayit: tamamlananlar.length, guncellenen: guncellenenSayisi }
+        });
+    }
+    catch (error) {
+        console.error('Duruş süresi yeniden hesaplama hatası:', error);
+        return res.status(500).json({
+            success: false,
+            message: 'Duruş süreleri yeniden hesaplanırken bir hata oluştu.'
+        });
+    }
+};
+exports.durusSuresiYenidenHesapla = durusSuresiYenidenHesapla;

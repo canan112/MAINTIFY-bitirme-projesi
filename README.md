@@ -140,7 +140,7 @@ npm install
 npm run dev
 ```
 
-### 5. AI Servisini Başlatınız (İsteğe Bağlı)
+### 5. AI Servisini Başlatınız
 
 ```bash
 cd ai-services
@@ -160,6 +160,12 @@ uvicorn api:app --host 0.0.0.0 --port 8000
 | `JWT_EXPIRES_IN` | Token geçerlilik süresi | `7d` |
 | `AI_SERVICE_URL` | AI servis adresi | `http://localhost:8000` |
 | `PORT` | Backend sunucu portu | `3000` |
+
+### Geliştirici Supabase Bağlantı Bilgileri
+Geliştirme ekibinin doğrudan Supabase veritabanına bağlanabilmesi için gerekli olan bilgiler `.env.example` dosyasında da yer almaktadır:
+- **Veritabanı URL:** `postgresql://postgres.cdbzohilmtqoqhxiwhrh:Canan.q1w2e365@aws-1-ap-southeast-1.pooler.supabase.com:6543/postgres?pgbouncer=true`
+- **Kullanıcı:** `postgres.cdbzohilmtqoqhxiwhrh`
+- **Şifre:** `Canan.q1w2e365`
 
 ---
 
@@ -188,15 +194,27 @@ Endux-proje/
 │   │   ├── MakineDetay.jsx      # Makine detay ve risk analizi
 │   │   ├── Bakim.jsx            # Bakım kayıt modülü
 │   │   ├── Checklist.jsx        # Günlük kontrol formu
+│   │   ├── ChecklistGiris.jsx   # QR bazlı günlük form girişi
+│   │   ├── KisiEkle.jsx         # Kullanıcı yönetimi formu
+│   │   ├── Login.jsx            # Kullanıcı giriş ekranı
+│   │   ├── MaliyetDetay.jsx     # Detaylı maliyet analizi
 │   │   ├── SatinAlma.jsx        # Satın alma ve stok yönetimi
 │   │   ├── TedarikciListesi.jsx # Firma ve tedarikçi yönetimi
+│   │   ├── Servis.jsx           # Servis teknisyeni ana ekranı
 │   │   ├── ServisMerkezi.jsx    # QR bazlı servis teknisyen paneli
+│   │   ├── Sidebar.jsx          # Sol menü navigasyonu
 │   │   └── SistemAyarlari.jsx   # Vardiya ve maliyet ayarları
 │   └── vite.config.js           # Vite yapılandırması ve proxy ayarları
 │
 ├── ai-services/                 # Yapay Zeka Servisi
 │   ├── api.py                   # FastAPI uç noktaları
 │   ├── database.py              # Veritabanı bağlantısı
+│   ├── eğit_motor_final.py      # Modelleri eğiten ana script
+│   ├── otonom_eğitim.py         # Otomatik model yeniden eğitimi
+│   ├── veri_uret_cnc.py         # CNC için veri üretme
+│   ├── veri_uret_pres.py        # Pres için veri üretme
+│   ├── veri_uret_enjeksiyon.py  # Enjeksiyon için veri üretme
+│   ├── Dockerfile               # AI servisi konteyner yapılandırması
 │   ├── models/                  # Eğitilmiş XGBoost modelleri
 │   └── requirements.txt         # Python bağımlılıkları
 │
