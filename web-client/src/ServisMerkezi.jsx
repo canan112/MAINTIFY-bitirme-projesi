@@ -157,8 +157,8 @@ export default function ServisMerkezi() {
       setFirms(updatedFirms);
       alert(`${firmData.tip} başarıyla eklendi!`);
     } catch (error) {
-      console.error("Firma eklenirken hata:", error);
-      alert("Firma eklenirken hata oluştu!");
+      console.error("Firma eklenirken hata oluştu");
+      alert(error.message || "Firma eklenirken hata oluştu!");
     }
   };
 

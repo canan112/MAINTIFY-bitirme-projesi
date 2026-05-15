@@ -195,7 +195,7 @@ export default function Servis() {
       setIsModalOpen(false);
       alert(`${firmData.tip} başarıyla eklendi!`);
     } catch (error) {
-      alert("Firma eklenirken hata oluştu!");
+      alert(error.message || "Firma eklenirken hata oluştu!");
     }
   };
 

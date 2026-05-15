@@ -119,7 +119,7 @@ export default function TedarikciListesi() {
       setEditingSupplier(null);
     } catch (error) {
       console.error("Tedarikçi işlemi sırasında hata:", error);
-      alert(`Tedarikçi ${firmData.id ? "güncellenirken" : "eklenirken"} hata oluştu!`);
+      alert(error.message || `Tedarikçi ${firmData.id ? "güncellenirken" : "eklenirken"} hata oluştu!`);
     }
   };
 
