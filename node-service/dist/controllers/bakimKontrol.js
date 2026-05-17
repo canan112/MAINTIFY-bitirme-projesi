@@ -78,21 +78,65 @@ const bakimKaydiGir = async (req, res) => {
                 },
                 data: { durum: 'TAMAMLANDI' }
             });
+<<<<<<< HEAD
+=======
+            // A1. Arıza Bağlantısını Çöz (Frontend'den gelen ariza_id aslında ariza_tur_id'dir)
+            let gercekArizaId = null;
+            // Makinenin açık bir arızası var mı bulalım
+            const acikAriza = await tx.ariza_kaydi.findFirst({
+                where: { makine_id: Number(makine_id), bitis_zamani: null },
+                orderBy: { olusturma_tarihi: 'desc' }
+            });
+            if (ariza_id) {
+                // Frontend bize bir Arıza Türü ID'si gönderdi
+                if (acikAriza) {
+                    // Açık arıza varsa türünü güncelle ve id'sini al, ayrıca arızayı kapat
+                    const guncellenenAriza = await tx.ariza_kaydi.update({
+                        where: { ariza_id: acikAriza.ariza_id },
+                        data: { ariza_tur_id: Number(ariza_id), bitis_zamani: new Date() }
+                    });
+                    gercekArizaId = guncellenenAriza.ariza_id;
+                }
+                else {
+                    // Açık arıza yok, bu yüzden bu türde yeni bir (zaten tamamlanmış) arıza kaydı oluştur
+                    const yeniAriza = await tx.ariza_kaydi.create({
+                        data: {
+                            makine_id: Number(makine_id),
+                            ariza_tur_id: Number(ariza_id),
+                            ariza_tespit_kaynagi: isServisRole ? "Servis Personeli" : "Kullanıcı",
+                            ariza_aciklama: aciklama || "Bakım sırasında otomatik oluşturuldu",
+                            baslangic_zamani: new Date(),
+                            bitis_zamani: new Date(),
+                            olusturma_tarihi: new Date()
+                        }
+                    });
+                    gercekArizaId = yeniAriza.ariza_id;
+                }
+            }
+            else {
+                // Frontend bir tür göndermediyse, sadece açık arıza varsa kapat ve bağla
+                if (acikAriza) {
+                    await tx.ariza_kaydi.update({
+                        where: { ariza_id: acikAriza.ariza_id },
+                        data: { bitis_zamani: new Date() }
+                    });
+                    gercekArizaId = acikAriza.ariza_id;
+                }
+            }
+>>>>>>> 218a6160c11a3161fc1ab254e72c03526c476014
             // A. Bakım Kaydını Oluştur
             const bakimKaydi = await tx.bakim_kaydi.create({
                 data: {
                     makine_id: Number(makine_id),
-                    // Eğer SERVIS rolüyse sorumlu_id'ye, değilse kullanici_id'ye ata
                     sorumlu_id: isServisRole ? currentUserId : null,
                     kullanici_id: !isServisRole ? currentUserId : null,
                     servis_firma_id: servis_firma_id ? Number(servis_firma_id) : null,
-                    ariza_id: null,
+                    ariza_id: gercekArizaId,
                     bakim_tur_id: bakim_tur_id ? Number(bakim_tur_id) : null,
                     bakim_maliyet: Number(bakim_maliyet),
                     durus_suresi: durus_suresi ? new client_1.Prisma.Decimal(durus_suresi) : null,
                     aciklama: aciklama || null,
                     bakim_tarihi: new Date(),
-                    // TPM İş Akışı: Form kaydedildiği an bu görev TAMAMLANDI sayılır
                     durum: "TAMAMLANDI"
                 },
             });
@@ -168,7 +212,8 @@ exports.bakimKaydiGir = bakimKaydiGir;
 const acilBakimBildir = async (req, res) => {
     try {
         const makineId = Number(req.body.makine_id);
-        const aciklama = String(req.body.aciklama || "").trim();
+        const arizaTurId = req.body.ariza_id ? Number(req.body.ariza_id) : null;
+        const gelenAciklama = String(req.body.aciklama || "").trim();
         const kullaniciId = Number(req.user?.userId) || null;
         if (!makineId) {
             return res.status(400).json({
@@ -176,10 +221,16 @@ const acilBakimBildir = async (req, res) => {
                 message: "makine_id alanı zorunludur."
             });
         }
-        if (!aciklama) {
+        if (!gelenAciklama && !arizaTurId) {
             return res.status(400).json({
                 success: false,
-                message: "Detaylı arıza açıklaması zorunludur."
+                message: "Arıza türü veya açıklama zorunludur."
+            });
+        }
+        if (arizaTurId && Number.isNaN(arizaTurId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Geçersiz arıza türü."
             });
         }
         const makine = await prisma_1.default.makine.findUnique({
@@ -192,16 +243,55 @@ const acilBakimBildir = async (req, res) => {
                 message: "Makine bulunamadı."
             });
         }
+        const arizaTuru = arizaTurId
+            ? await prisma_1.default.ariza_turu.findUnique({
+                where: { ariza_tur_id: arizaTurId },
+                select: { ariza_tur_id: true, ariza_tur: true }
+            })
+            : null;
+        if (arizaTurId && !arizaTuru) {
+            return res.status(404).json({
+                success: false,
+                message: "Seçilen arıza türü bulunamadı."
+            });
+        }
+        const aciklama = gelenAciklama || arizaTuru?.ariza_tur || "Acil bakım bildirimi";
+        const planliBakimTuru = !arizaTuru
+            ? await prisma_1.default.bakim_turu.findFirst({
+                where: {
+                    OR: [
+                        { bakim_tur_adi: { contains: "Planlı", mode: "insensitive" } },
+                        { bakim_tur_adi: { contains: "Önleyici", mode: "insensitive" } },
+                        { bakim_tur_adi: { contains: "Periyodik", mode: "insensitive" } }
+                    ]
+                },
+                select: { bakim_tur_id: true }
+            })
+            : null;
         await prisma_1.default.makine.update({
             where: { makine_id: makineId },
             data: { aktiflik_durumu: false }
         });
+        const arizaKaydi = arizaTuru
+            ? await prisma_1.default.ariza_kaydi.create({
+                data: {
+                    makine_id: makineId,
+                    ariza_tur_id: arizaTuru.ariza_tur_id,
+                    ariza_tespit_kaynagi: "Yönetici Paneli",
+                    ariza_aciklama: aciklama,
+                    baslangic_zamani: new Date(),
+                    olusturma_tarihi: new Date()
+                }
+            })
+            : null;
         const bakimKaydi = await prisma_1.default.bakim_kaydi.create({
             data: {
                 makine_id: makineId,
                 kullanici_id: kullaniciId,
                 bakim_maliyet: 0,
                 aciklama: `${ACIL_BILDIRIM_ETIKETI} ${aciklama}`,
+                ariza_id: arizaKaydi?.ariza_id || null,
+                bakim_tur_id: planliBakimTuru?.bakim_tur_id || null,
                 bakim_tarihi: new Date(),
                 durum: "ONAYLANDI"
             }
@@ -213,6 +303,9 @@ const acilBakimBildir = async (req, res) => {
                 bakim_id: bakimKaydi.bakim_id,
                 makine_id: makine.makine_id,
                 makine_adi: makine.makine_adi,
+                ariza_id: arizaKaydi?.ariza_id || null,
+                ariza_tur_id: arizaTuru?.ariza_tur_id || null,
+                ariza_tur: arizaTuru?.ariza_tur || null,
                 durum: bakimKaydi.durum,
                 acil_bildirim: true
             }
@@ -526,7 +619,14 @@ const getTeknikServisIsleri = async (req, res) => {
             include: {
                 makine: {
                     select: {
-                        makine_adi: true
+                        makine_adi: true,
+                        lokasyon: {
+                            select: {
+                                kat: true,
+                                fabrika_alani: true
+                            },
+                            take: 1
+                        }
                     }
                 },
                 ariza_kaydi: {
@@ -588,10 +688,16 @@ const getTeknikServisIsleri = async (req, res) => {
             const aciklama = is.aciklama || "";
             const acilBildirim = aciklama.includes(ACIL_BILDIRIM_ETIKETI);
             const temizAciklama = aciklama.replace(ACIL_BILDIRIM_ETIKETI, "").trim();
+            const lokasyon = Array.isArray(is.makine?.lokasyon) ? is.makine.lokasyon[0] : null;
+            const lokasyonBilgisi = lokasyon
+                ? [lokasyon.kat, lokasyon.fabrika_alani].filter(Boolean).join(" - ")
+                : null;
             return {
                 bakim_id: is.bakim_id,
                 makine_id: is.makine_id,
                 makine_adi: is.makine?.makine_adi || `Makine #${is.makine_id}`,
+                lokasyon_bilgisi: lokasyonBilgisi,
+                lokasyon,
                 durum: frontendDurum,
                 ariza_notu: is.ariza_kaydi?.ariza_aciklama || temizAciklama || "Belirtilmemiş",
                 acil_bildirim: acilBildirim,
