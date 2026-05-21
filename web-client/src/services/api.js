@@ -746,6 +746,12 @@ export const api = {
     return json.data || [];
   },
 
+  getStokGecmisi: async () => {
+    const res = await fetch(`${API_BASE}/satin-alma/stok/gecmis`, { headers: getHeaders() });
+    const json = await handleResponse(res);
+    return json.data || [];
+  },
+
   deleteInventoryPart: async (partId) => {
     const res = await fetch(`${API_BASE}/satin-alma/stok/${partId}`, {
       method: "DELETE",

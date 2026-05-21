@@ -126,9 +126,13 @@ cp .env.example .env
 
 ```bash
 cd node-service
-npm install
-npx prisma db pull
+Ana Paketler:
+npm install express cors dotenv jsonwebtoken bcrypt axios @prisma/client
+Geliştirici Paketleri (Dev Dependencies):
+npm install -D typescript @types/node @types/express @types/cors ts-node-dev prisma
+Prisma Veritabanı Senkronizasyonu İçin:
 npx prisma generate
+npx prisma db pull
 npm run dev
 ```
 
@@ -207,16 +211,15 @@ Endux-proje/
 │   └── vite.config.js           # Vite yapılandırması ve proxy ayarları
 │
 ├── ai-services/                 # Yapay Zeka Servisi
-│   ├── api.py                   # FastAPI uç noktaları
-│   ├── database.py              # Veritabanı bağlantısı
-│   ├── eğit_motor_final.py      # Modelleri eğiten ana script
-│   ├── otonom_eğitim.py         # Otomatik model yeniden eğitimi
-│   ├── veri_uret_cnc.py         # CNC için veri üretme
-│   ├── veri_uret_pres.py        # Pres için veri üretme
-│   ├── veri_uret_enjeksiyon.py  # Enjeksiyon için veri üretme
-│   ├── Dockerfile               # AI servisi konteyner yapılandırması
-│   ├── models/                  # Eğitilmiş XGBoost modelleri
+│   ├── api.py                   # FastAPI ve Kural Motoru (Rule Engine) uç noktaları
+│   ├── database.py              # Supabase veritabanı bağlantısı
+│   ├── egit_v6.py               # XGBoost Olasılıksal Model Eğitim Motoru
+│   ├── veri_uret_v6_hepsi.py    # FMEA Tabanlı Veri Üreticisi (45.000+ satır)
+│   ├── otonom_eğitim.py         # Gerçek Verilerle Sürekli Eğitim (CI/CD) Motoru
+│   ├── data/                    # Eğitim Veri Setleri (GitIgnore)
+│   ├── models/                  # Eğitilmiş AI Beyinleri (.json, .pkl)
 │   └── requirements.txt         # Python bağımlılıkları
+│
 │
 ├── db-init/
 │   └── init.sql                 # Veritabanı başlangıç şeması ve tetikleyiciler

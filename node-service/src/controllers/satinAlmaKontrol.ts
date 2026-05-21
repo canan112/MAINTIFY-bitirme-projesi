@@ -295,6 +295,57 @@ export const parcaSil = async (req: Request, res: Response): Promise<void> => {
     }
 };
 
+export const getStokGecmisi = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const hareketler = await prisma.parca_stok_hareketleri.findMany({
+            orderBy: {
+                islem_tarihi: 'desc'
+            }
+        });
+
+        const parcaIds = Array.from(new Set(hareketler.map(h => h.parca_id).filter(id => id !== null))) as number[];
+
+        const parcalar = await prisma.parca.findMany({
+            where: { parca_id: { in: parcaIds } },
+            select: {
+                parca_id: true,
+                parca_adi: true,
+                parca_maliyeti: true,
+                tedarikci: {
+                    select: {
+                        firma_adi: true
+                    }
+                }
+            }
+        });
+
+        const parcaMap = new Map();
+        parcalar.forEach((p: any) => parcaMap.set(p.parca_id, p));
+
+        const formatliHareketler = hareketler.map((h: any) => {
+            const p = h.parca_id ? parcaMap.get(h.parca_id) : null;
+            return {
+                hareket_id: h.hareket_id,
+                parca_adi: p?.parca_adi || 'Bilinmeyen Parça',
+                eklenen_miktar: h.eklenen_miktar || 0,
+                birim_fiyat: Number(p?.parca_maliyeti || 0),
+                toplam_tutar: (h.eklenen_miktar || 0) * Number(p?.parca_maliyeti || 0),
+                tedarikci_adi: p?.tedarikci?.firma_adi || '-',
+                islem_tarihi: h.islem_tarihi ? new Date(h.islem_tarihi).toISOString() : null,
+            };
+        });
+
+        res.json({
+            success: true,
+            message: `${hareketler.length} adet stok hareketi getirildi.`,
+            data: formatliHareketler
+        });
+    } catch (error) {
+        console.error("Stok geçmişi çekme hatası:", error);
+        res.status(500).json({ hata: "Stok geçmişi çekilirken bir hata oluştu." });
+    }
+};
+
 export const getParcaKategorileri = async (req: Request, res: Response): Promise<void> => {
     try {
         const kategoriler = await prisma.parca_kategori.findMany({

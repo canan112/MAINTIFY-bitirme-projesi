@@ -33,6 +33,10 @@ export default function SatinAlma() {
   const [satinAlmalar, setSatinAlmalar] = useState([]);
   const [satinAlmaLoading, setSatinAlmaLoading] = useState(true);
 
+  // ── STOK GEÇMİŞİ STATE ──
+  const [stokGecmisi, setStokGecmisi] = useState([]);
+  const [stokGecmisiLoading, setStokGecmisiLoading] = useState(true);
+
   // ── VERİ ÇEKME ──
   useEffect(() => {
     const fetchData = async () => {
@@ -65,6 +69,13 @@ export default function SatinAlma() {
         .then(data => setSatinAlmalar(data))
         .catch(err => console.error("Satın alma geçmişi çekilirken hata:", err))
         .finally(() => setSatinAlmaLoading(false));
+    }
+    if (activeTab === "stok-gecmis") {
+      setStokGecmisiLoading(true);
+      api.getStokGecmisi()
+        .then(data => setStokGecmisi(data))
+        .catch(err => console.error("Stok geçmişi çekilirken hata:", err))
+        .finally(() => setStokGecmisiLoading(false));
     }
   }, [activeTab]);
 
@@ -127,6 +138,7 @@ export default function SatinAlma() {
             {[
               { key: "form", label: "Satın Alma Formu" },
               { key: "stok", label: "Stok Durumu" },
+              { key: "stok-gecmis", label: "Stok Geçmişi" },
               { key: "gecmis", label: "Alım Geçmişi" },
             ].map(tab => (
               <button
@@ -452,6 +464,88 @@ export default function SatinAlma() {
                         </tr>
                       );
                     })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+
+          {/* ═══════ STOK GEÇMİŞİ TAB ═══════ */}
+          {activeTab === "stok-gecmis" && (
+            <div style={contentCardStyle}>
+              <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "25px" }}>
+                <div style={{ width: "44px", height: "44px", borderRadius: "12px", background: "linear-gradient(135deg, #2980b9, #3498db)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "20px", color: "white", boxShadow: "0 4px 15px rgba(41,128,185,0.3)" }}>
+                  📦
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, color: "#0f3460", fontSize: "18px" }}>Stok Giriş Geçmişi</h3>
+                  <p style={{ margin: "2px 0 0 0", color: "#95a5a6", fontSize: "13px" }}>Tüm parça stok giriş hareketleri</p>
+                </div>
+              </div>
+
+              {stokGecmisiLoading ? (
+                <div style={{ textAlign: "center", padding: "60px 0", color: "#95a5a6", fontSize: "16px" }}>
+                  ⏳ Stok geçmişi yükleniyor...
+                </div>
+              ) : stokGecmisi.length === 0 ? (
+                <div style={{ textAlign: "center", padding: "60px 0" }}>
+                  <div style={{ fontSize: "48px", marginBottom: "15px" }}>📭</div>
+                  <div style={{ color: "#95a5a6", fontSize: "16px" }}>Henüz stok giriş kaydı bulunmamaktadır.</div>
+                </div>
+              ) : (
+                <table style={tableStyle}>
+                  <thead>
+                    <tr>
+                      <th style={thStyle}>#</th>
+                      <th style={thStyle}>Tarih</th>
+                      <th style={thStyle}>Parça Adı</th>
+                      <th style={thStyle}>Giren Miktar</th>
+                      <th style={thStyle}>Birim Fiyat</th>
+                      <th style={thStyle}>Toplam Tutar</th>
+                      <th style={thStyle}>Tedarikçi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {stokGecmisi.map((sg, i) => (
+                      <tr key={sg.hareket_id} style={trStyle}>
+                        <td style={{ ...tdStyle, color: "#bdc3c7", fontWeight: "bold" }}>{i + 1}</td>
+                        <td style={{ ...tdStyle, fontSize: "13px", color: "#7f8c8d" }}>
+                          {sg.islem_tarihi ? new Date(sg.islem_tarihi).toLocaleDateString("tr-TR", { day: "2-digit", month: "long", year: "numeric" }) : "-"}
+                        </td>
+                        <td style={{ ...tdStyle, fontWeight: "bold", color: "#0f3460", fontSize: "15px" }}>
+                          {sg.parca_adi}
+                        </td>
+                        <td style={tdStyle}>
+                          <span style={{
+                            fontWeight: "bold",
+                            fontSize: "16px",
+                            color: "#27ae60",
+                            background: "rgba(46,204,113,0.1)",
+                            padding: "4px 12px",
+                            borderRadius: "8px"
+                          }}>
+                            +{sg.eklenen_miktar}
+                          </span>
+                        </td>
+                        <td style={tdStyle}>
+                          {Number(sg.birim_fiyat).toLocaleString("tr-TR", { minimumFractionDigits: 2 })} ₺
+                        </td>
+                        <td style={{ ...tdStyle, fontWeight: "bold", color: "#2980b9" }}>
+                          {Number(sg.toplam_tutar).toLocaleString("tr-TR", { minimumFractionDigits: 2 })} ₺
+                        </td>
+                        <td style={tdStyle}>
+                          <span style={{
+                            padding: "4px 10px",
+                            background: "#f1f2f6",
+                            borderRadius: "6px",
+                            fontSize: "13px",
+                            color: "#0f3460"
+                          }}>
+                            {sg.tedarikci_adi}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               )}

@@ -78,8 +78,6 @@ const bakimKaydiGir = async (req, res) => {
                 },
                 data: { durum: 'TAMAMLANDI' }
             });
-<<<<<<< HEAD
-=======
             // A1. Arıza Bağlantısını Çöz (Frontend'den gelen ariza_id aslında ariza_tur_id'dir)
             let gercekArizaId = null;
             // Makinenin açık bir arızası var mı bulalım
@@ -123,7 +121,6 @@ const bakimKaydiGir = async (req, res) => {
                     gercekArizaId = acikAriza.ariza_id;
                 }
             }
->>>>>>> 218a6160c11a3161fc1ab254e72c03526c476014
             // A. Bakım Kaydını Oluştur
             const bakimKaydi = await tx.bakim_kaydi.create({
                 data: {

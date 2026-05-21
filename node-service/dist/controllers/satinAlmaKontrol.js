@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getParcaKategorileri = exports.parcaSil = exports.getStokDurumu = exports.getAlimGecmisi = exports.satinAlmaKaydet = void 0;
+exports.getParcaKategorileri = exports.getStokGecmisi = exports.parcaSil = exports.getStokDurumu = exports.getAlimGecmisi = exports.satinAlmaKaydet = void 0;
 const prisma_1 = __importDefault(require("../config/prisma"));
 const parseLocaleNumber = (value) => {
     if (typeof value === "number")
@@ -255,6 +255,53 @@ const parcaSil = async (req, res) => {
     }
 };
 exports.parcaSil = parcaSil;
+const getStokGecmisi = async (req, res) => {
+    try {
+        const hareketler = await prisma_1.default.parca_stok_hareketleri.findMany({
+            orderBy: {
+                islem_tarihi: 'desc'
+            }
+        });
+        const parcaIds = Array.from(new Set(hareketler.map(h => h.parca_id).filter(id => id !== null)));
+        const parcalar = await prisma_1.default.parca.findMany({
+            where: { parca_id: { in: parcaIds } },
+            select: {
+                parca_id: true,
+                parca_adi: true,
+                parca_maliyeti: true,
+                tedarikci: {
+                    select: {
+                        firma_adi: true
+                    }
+                }
+            }
+        });
+        const parcaMap = new Map();
+        parcalar.forEach((p) => parcaMap.set(p.parca_id, p));
+        const formatliHareketler = hareketler.map((h) => {
+            const p = h.parca_id ? parcaMap.get(h.parca_id) : null;
+            return {
+                hareket_id: h.hareket_id,
+                parca_adi: p?.parca_adi || 'Bilinmeyen Parça',
+                eklenen_miktar: h.eklenen_miktar || 0,
+                birim_fiyat: Number(p?.parca_maliyeti || 0),
+                toplam_tutar: (h.eklenen_miktar || 0) * Number(p?.parca_maliyeti || 0),
+                tedarikci_adi: p?.tedarikci?.firma_adi || '-',
+                islem_tarihi: h.islem_tarihi ? new Date(h.islem_tarihi).toISOString() : null,
+            };
+        });
+        res.json({
+            success: true,
+            message: `${hareketler.length} adet stok hareketi getirildi.`,
+            data: formatliHareketler
+        });
+    }
+    catch (error) {
+        console.error("Stok geçmişi çekme hatası:", error);
+        res.status(500).json({ hata: "Stok geçmişi çekilirken bir hata oluştu." });
+    }
+};
+exports.getStokGecmisi = getStokGecmisi;
 const getParcaKategorileri = async (req, res) => {
     try {
         const kategoriler = await prisma_1.default.parca_kategori.findMany({

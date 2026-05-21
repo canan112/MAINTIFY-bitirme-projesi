@@ -90,6 +90,9 @@ async function tedarikciEkle(req, res) {
     }
     catch (error) {
         console.error("Tedarikçi ekleme hatası:", error);
+        if (error.code === 'P2002') {
+            return res.status(400).json({ success: false, message: 'Bu telefon numarası başka bir firma tarafından kullanılmaktadır. Lütfen farklı bir numara giriniz.' });
+        }
         res.status(500).json({ success: false, message: 'Tedarikçi eklenirken bir hata oluştu.' });
     }
 }
@@ -164,6 +167,9 @@ async function tedarikciGuncelle(req, res) {
     }
     catch (error) {
         console.error("Tedarikçi güncelleme hatası:", error);
+        if (error.code === 'P2002') {
+            return res.status(400).json({ success: false, message: 'Bu telefon numarası başka bir firma tarafından kullanılmaktadır. Lütfen farklı bir numara giriniz.' });
+        }
         res.status(500).json({ success: false, message: 'Tedarikçi güncellenirken bir hata oluştu.' });
     }
 }
@@ -255,6 +261,9 @@ async function servisFirmasiEkle(req, res) {
     }
     catch (error) {
         console.error("Servis firması ekleme hatası:", error);
+        if (error.code === 'P2002') {
+            return res.status(400).json({ success: false, message: 'Bu telefon numarası başka bir firma tarafından kullanılmaktadır. Lütfen farklı bir numara giriniz.' });
+        }
         res.status(500).json({ success: false, message: 'Servis firması eklenirken bir hata oluştu.' });
     }
 }
@@ -376,6 +385,9 @@ async function servisFirmasiGuncelle(req, res) {
     }
     catch (error) {
         console.error("Servis firması güncelleme hatası:", error);
+        if (error.code === 'P2002') {
+            return res.status(400).json({ success: false, message: 'Bu telefon numarası başka bir firma tarafından kullanılmaktadır. Lütfen farklı bir numara giriniz.' });
+        }
         res.status(500).json({ success: false, message: 'Servis firması güncellenirken bir hata oluştu.' });
     }
 }
